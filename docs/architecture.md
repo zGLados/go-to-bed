@@ -24,14 +24,16 @@ All code is in `src/` as flat modules (no package); `src/main.py` is the entry p
 
 Tk is not thread-safe, and several `tk.Tk()` instances in different threads crash on Windows. Therefore:
 
-```
-main thread ── Tk mainloop (hidden root) ── all windows are Toplevels of it
-   ▲   polls queue every 100 ms (_process_ui_queue)
-   │
-   ├── thread "tray"      pystray.Icon.run  ── menu click ──► call_ui(func)
-   ├── thread "scheduler" BedtimeScheduler  ── reminder due ──► call_ui(func)
-   ├── threads "update-check" / "update"    ── network + file work ──► call_ui(result)
-   └── thread "quit-signal"  waits for the named quit event (uninstall) ──► call_ui(_quit_app)
+```mermaid
+flowchart LR
+    TRAY["thread tray<br>pystray.Icon.run"] -- "menu click" --> Q
+    SCHED["thread scheduler<br>BedtimeScheduler"] -- "reminder due" --> Q
+    UPD["threads update-check / update<br>network + file work"] -- "result" --> Q
+    QUIT["thread quit-signal<br>waits for the named quit event (uninstall)"] -- "_quit_app" --> Q
+    Q[/"call_ui(func)<br>queue.Queue"/] -- "polled every 100 ms<br>(_process_ui_queue)" --> MAIN
+    subgraph MAIN["main thread"]
+        ROOT["Tk mainloop (hidden root)"] --> WIN["all windows are Toplevels of it"]
+    end
 ```
 
 - `GotoBedApp.call_ui(func, *args)` is the only way for other threads to reach the UI; it puts the call into a `queue.Queue`.
